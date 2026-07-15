@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RankRadar — ranked climb tracker for Discord</title>
+<style>
+  /* ---- tokens ---------------------------------------------------------- */
+  :root{
+    --ink:#0d1b2a;        /* deep navy — the base of the ladder */
+    --ink-2:#1b2a3f;
+    --paper:#f5f2ec;      /* warm off-white */
+    --paper-2:#ece7dd;
+    --gain:#2f9e6f;       /* LP up */
+    --loss:#c8503f;       /* LP down */
+    --gold:#c9a227;       /* apex / challenger */
+    --line:#c9c2b4;
+    --mute:#5b6675;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+    line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:920px;margin:0 auto;padding:0 24px}
+
+  /* ---- hero: the ladder ------------------------------------------------ */
+  header{
+    background:
+      linear-gradient(180deg,var(--ink) 0%,var(--ink-2) 100%);
+    color:var(--paper);
+    padding:0;
+    position:relative;
+    overflow:hidden;
+  }
+  .hero-grid{
+    display:grid;
+    grid-template-columns:1fr auto;
+    gap:32px;
+    align-items:center;
+    padding:64px 0 72px;
+  }
+  .eyebrow{
+    font-family:"SF Mono",ui-monospace,"Cascadia Mono",Menlo,monospace;
+    font-size:.72rem;
+    letter-spacing:.22em;
+    text-transform:uppercase;
+    color:var(--gold);
+    margin-bottom:18px;
+  }
+  h1{
+    font-size:clamp(2.6rem,7vw,4.4rem);
+    line-height:1.02;
+    font-weight:600;
+    letter-spacing:-.02em;
+    margin-bottom:20px;
+  }
+  h1 .rise{color:var(--gain)}
+  .lede{
+    font-size:1.18rem;
+    color:#cdd6e2;
+    max-width:34ch;
+  }
+  /* the vertical LP ladder graphic */
+  .ladder{
+    font-family:"SF Mono",ui-monospace,Menlo,monospace;
+    font-size:.8rem;
+    display:flex;
+    flex-direction:column;
+    gap:2px;
+    min-width:190px;
+  }
+  .rung{
+    display:flex;
+    justify-content:space-between;
+    align-items:baseline;
+    padding:7px 12px;
+    background:rgba(255,255,255,.04);
+    border-left:2px solid transparent;
+  }
+  .rung .tier{color:#9fb0c3;letter-spacing:.04em}
+  .rung .lp{font-weight:700}
+  .rung.up{border-left-color:var(--gain)}
+  .rung.up .lp{color:#5fd3a0}
+  .rung.down{border-left-color:var(--loss)}
+  .rung.down .lp{color:#e88a7c}
+  .rung.apex{border-left-color:var(--gold)}
+  .rung.apex .tier{color:var(--gold)}
+  .rung.apex .lp{color:var(--gold)}
+
+  /* ---- content sections ------------------------------------------------ */
+  section{padding:64px 0;border-bottom:1px solid var(--line)}
+  .kicker{
+    font-family:"SF Mono",ui-monospace,Menlo,monospace;
+    font-size:.72rem;
+    letter-spacing:.2em;
+    text-transform:uppercase;
+    color:var(--mute);
+    margin-bottom:14px;
+  }
+  h2{
+    font-size:clamp(1.6rem,3.5vw,2.2rem);
+    font-weight:600;
+    letter-spacing:-.01em;
+    margin-bottom:28px;
+    max-width:24ch;
+  }
+  .feature{
+    display:grid;
+    grid-template-columns:auto 1fr;
+    gap:20px;
+    padding:20px 0;
+    border-top:1px solid var(--line);
+  }
+  .feature:first-of-type{border-top:0}
+  .feature .num{
+    font-family:"SF Mono",ui-monospace,Menlo,monospace;
+    font-size:.85rem;
+    color:var(--gold);
+    padding-top:4px;
+  }
+  .feature h3{font-size:1.15rem;font-weight:600;margin-bottom:4px}
+  .feature p{color:var(--mute);font-size:1rem;max-width:52ch}
+
+  /* mock discord embed */
+  .embeds{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:8px}
+  .embed{
+    background:#fff;
+    border-radius:4px;
+    border-left:4px solid var(--gain);
+    padding:16px 18px;
+    box-shadow:0 1px 3px rgba(13,27,42,.08);
+  }
+  .embed.loss{border-left-color:var(--loss)}
+  .embed .who{font-weight:700;font-size:.98rem;margin-bottom:2px}
+  .embed .sub{
+    font-family:"SF Mono",ui-monospace,Menlo,monospace;
+    font-size:.78rem;color:var(--mute);margin-bottom:10px;
+  }
+  .embed .delta{font-size:1.5rem;font-weight:700;font-family:"SF Mono",ui-monospace,Menlo,monospace}
+  .embed.win .delta{color:var(--gain)}
+  .embed.loss .delta{color:var(--loss)}
+  .embed .rank{font-size:.9rem;color:var(--ink);margin-top:2px}
+
+  /* principles list */
+  .principles{display:grid;gap:0}
+  .principle{
+    display:grid;grid-template-columns:170px 1fr;gap:24px;
+    padding:18px 0;border-top:1px solid var(--line);
+    align-items:baseline;
+  }
+  .principle:first-child{border-top:0}
+  .principle dt{font-weight:600;font-size:1.02rem}
+  .principle dd{color:var(--mute);font-size:1rem;max-width:52ch}
+
+  .apis{
+    font-family:"SF Mono",ui-monospace,Menlo,monospace;
+    font-size:.9rem;display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;
+  }
+  .apis span{
+    background:var(--paper-2);border:1px solid var(--line);
+    padding:5px 11px;border-radius:3px;
+  }
+
+  footer{
+    background:var(--ink);color:#9fb0c3;
+    padding:40px 0;font-size:.85rem;
+  }
+  footer p{max-width:70ch;margin-bottom:10px}
+  footer a{color:var(--gold)}
+
+  @media(max-width:680px){
+    .hero-grid{grid-template-columns:1fr;gap:36px}
+    .ladder{min-width:0}
+    .embeds{grid-template-columns:1fr}
+    .feature{grid-template-columns:1fr;gap:4px}
+    .feature .num{padding-top:0}
+    .principle{grid-template-columns:1fr;gap:4px}
+  }
+  @media(prefers-reduced-motion:no-preference){
+    .rung{animation:slidein .5s ease both}
+    .rung:nth-child(1){animation-delay:.05s}
+    .rung:nth-child(2){animation-delay:.12s}
+    .rung:nth-child(3){animation-delay:.19s}
+    .rung:nth-child(4){animation-delay:.26s}
+    .rung:nth-child(5){animation-delay:.33s}
+    .rung:nth-child(6){animation-delay:.40s}
+    @keyframes slidein{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="hero-grid">
+      <div>
+        <div class="eyebrow">Discord bot · League of Legends</div>
+        <h1>Watch the<br>climb <span class="rise">rise.</span></h1>
+        <p class="lede">RankRadar follows your group's ranked games and posts every win, loss, and LP swing to your server — as it happens.</p>
+      </div>
+      <div class="ladder" aria-hidden="true">
+        <div class="rung apex"><span class="tier">CHALLENGER</span><span class="lp">734 LP</span></div>
+        <div class="rung up"><span class="tier">GRANDMASTER</span><span class="lp">+22</span></div>
+        <div class="rung up"><span class="tier">MASTER</span><span class="lp">+18</span></div>
+        <div class="rung down"><span class="tier">DIAMOND I</span><span class="lp">−16</span></div>
+        <div class="rung up"><span class="tier">DIAMOND II</span><span class="lp">+21</span></div>
+        <div class="rung"><span class="tier">DIAMOND III</span><span class="lp">62 LP</span></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <div class="kicker">What it does</div>
+    <h2>Add an account, and the rest is automatic.</h2>
+    <div class="embeds">
+      <div class="embed win">
+        <div class="who">Entrako climbed</div>
+        <div class="sub">Ranked Solo/Duo · Ahri · 8/2/11</div>
+        <div class="delta">+18 LP</div>
+        <div class="rank">Diamond II · 62 → 80 LP</div>
+      </div>
+      <div class="embed loss">
+        <div class="who">Entrako lost</div>
+        <div class="sub">Ranked Solo/Duo · Lux · 3/9/6</div>
+        <div class="delta">−16 LP</div>
+        <div class="rank">Diamond I · 12 → Diamond II 96 LP</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="kicker">Features</div>
+    <h2>Everything a friend group needs to follow the grind.</h2>
+    <div class="feature">
+      <div class="num">01</div>
+      <div>
+        <h3>Live game alerts</h3>
+        <p>The moment a tracked player enters a ranked game, the server knows. When it ends, the result posts: win or loss, LP change, champion, KDA, and the new rank.</p>
+      </div>
+    </div>
+    <div class="feature">
+      <div class="num">02</div>
+      <div>
+        <h3>Daily recap</h3>
+        <p>A once-a-day summary of the last 24 hours — games played, net LP, and where everyone landed. Set the time and timezone per server.</p>
+      </div>
+    </div>
+    <div class="feature">
+      <div class="num">03</div>
+      <div>
+        <h3>Server leaderboard</h3>
+        <p>See where everyone in the server stands, ranked highest to lowest. Add a nickname to any account so the board reads like your group, not a list of Riot IDs.</p>
+      </div>
+    </div>
+    <div class="feature">
+      <div class="num">04</div>
+      <div>
+        <h3>Track across servers</h3>
+        <p>The same account can be followed from different servers independently. Each server controls its own list, its own channel, and its own settings.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="kicker">How we handle player data</div>
+    <h2>Built to respect players and the game.</h2>
+    <dl class="principles">
+      <div class="principle">
+        <dt>Opt-in only</dt>
+        <dd>Accounts are added deliberately by a server administrator. RankRadar never tracks arbitrary or non-consenting players.</dd>
+      </div>
+      <div class="principle">
+        <dt>Neutral reporting</dt>
+        <dd>Updates state the facts — win, loss, LP, rank. The bot never criticizes, ranks, or editorializes on how someone played.</dd>
+      </div>
+      <div class="principle">
+        <dt>No alternative rating</dt>
+        <dd>RankRadar shows Riot's own LP, tier, and division. It does not compute MMR, ELO, or any substitute skill rating.</dd>
+      </div>
+      <div class="principle">
+        <dt>Free for everyone</dt>
+        <dd>No paid tiers, no exclusive access, no charge to any user or server.</dd>
+      </div>
+      <div class="principle">
+        <dt>Keys kept safe</dt>
+        <dd>The Riot API key lives in a secured environment file, never in source control, and every call passes through a rate limiter that respects Riot's published limits.</dd>
+      </div>
+    </dl>
+    <div class="kicker" style="margin-top:36px">Riot APIs used</div>
+    <div class="apis">
+      <span>ACCOUNT-V1</span><span>SUMMONER-V4</span><span>LEAGUE-V4</span>
+      <span>SPECTATOR-V5</span><span>MATCH-V5</span>
+    </div>
+    <p style="color:var(--mute);font-size:.92rem;margin-top:14px">Champion and rank art served from Data Dragon / Community Dragon.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p>RankRadar isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, League of Legends, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</p>
+    <p>A community project for following your friends' ranked climb.</p>
+  </div>
+</footer>
+
+</body>
+</html>
